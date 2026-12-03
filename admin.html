@@ -85,6 +85,10 @@
   @media (max-width:700px){.herr{grid-template-columns:1fr}}
   textarea#ev_msg{min-height:150px;font-size:.86rem}
   .estado{width:auto;padding:4px 6px;font-size:.8rem}
+  .pin{font-family:ui-monospace,Consolas,monospace;font-weight:700;letter-spacing:.06em}
+  .usr-acc{display:flex;gap:4px;flex-wrap:wrap}
+  tr.off td{opacity:.55}
+  tr.editando td{background:#F2F8F6}
 </style>
 </head>
 <body>
@@ -94,6 +98,7 @@
     <button role="tab" aria-selected="true" data-tab="base">Base de votantes</button>
     <button role="tab" aria-selected="false" data-tab="eventos">Eventos</button>
     <button role="tab" aria-selected="false" data-tab="mant" id="tab_mant" class="hidden">Mantenimiento</button>
+    <button role="tab" aria-selected="false" data-tab="usr" id="tab_usr" class="hidden">Usuarios</button>
   </nav>
   <button class="btn claro hidden" id="refrescar" title="Traer los datos más recientes">↻ Actualizar</button>
   <span class="quien" id="quien"></span>
@@ -122,8 +127,8 @@
   function pintarLogin(error = "") {
     $("#tabs").classList.add("hidden"); $("#salir").classList.add("hidden"); $("#refrescar").classList.add("hidden"); $("#quien").textContent = "";
     $("#main").innerHTML = `<form class="card" id="login" autocomplete="off"><h2>Ingreso</h2>
-      <p class="empty" style="margin-top:0">Para el candidato y los coordinadores.</p>
-      <div style="margin-bottom:10px"><label class="f">Código de usuario</label><input id="l_u" placeholder="CANDIDATO o K-001"></div>
+      <p class="empty" style="margin-top:0">Para el candidato, los coordinadores y el administrador.</p>
+      <div style="margin-bottom:10px"><label class="f">Código de usuario</label><input id="l_u"></div>
       <div style="margin-bottom:10px"><label class="f">PIN</label><input id="l_p" type="password" inputmode="numeric"></div>
       ${error ? `<div class="note err">${esc(error)}</div>` : ""}
       <button class="btn pri" style="width:100%;padding:10px">Ingresar</button></form>`;
@@ -149,7 +154,9 @@
   async function iniciar() {
     $("#tabs").classList.remove("hidden"); $("#salir").classList.remove("hidden"); $("#refrescar").classList.remove("hidden");
     $("#tab_mant").classList.toggle("hidden", yo().rol !== "candidato");
-    $("#quien").textContent = yo().rol === "candidato" ? "Candidato" : `${yo().nombre} · Coordinador ${yo().id}`;
+    $("#tab_usr").classList.toggle("hidden", !yo().admin);
+    if (tab === "usr" && !yo().admin) tab = "base";
+    $("#quien").textContent = yo().admin ? "Administrador" : yo().rol === "candidato" ? "Candidato" : `${yo().nombre} · Coordinador ${yo().id}`;
     const c = await api("/api/catalogos"); if (!c.ok) return;
     CAT = c;
     await cargarEventos();
@@ -160,7 +167,7 @@
   function mostrar(t) {
     tab = t;
     document.querySelectorAll("#tabs button").forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === t));
-    if (t === "base") pintarBase(); else if (t === "eventos") pintarEventos(); else pintarMant();
+    if (t === "base") pintarBase(); else if (t === "eventos") pintarEventos(); else if (t === "usr") pintarUsuarios(); else pintarMant();
   }
   $("#refrescar").onclick = async () => {
     const c = await api("/api/catalogos"); if (c.ok) CAT = c;
@@ -508,6 +515,115 @@
       if (r.ok) { const c = await api("/api/catalogos"); if (c.ok) CAT = c; await cargarEventos(); seleccion.clear(); editando = null; eventoActual = null; }
       await pintarMant(); msg(r.ok ? r.mensaje : r.error, !r.ok);
     });
+  }
+
+  // ───────── usuarios (solo administrador) ─────────
+  let usrDatos = null, usrEdit = null, usrVer = new Set(), usrBusca = "", usrMsg = null;
+  const ROLES_TXT = { candidato: "Candidato", coordinador: "Coordinador", gestor: "Gestor" };
+  async function cargarUsuarios() {
+    const d = await api("/api/admin/usuarios");
+    if (!d.ok) { $("#main").innerHTML = `<div class="note err">${esc(d.error)}</div>`; return false; }
+    usrDatos = d; return true;
+  }
+  async function pintarUsuarios(recargar = true) {
+    if (recargar) { $("#main").innerHTML = `<p class="empty">Cargando…</p>`; if (!(await cargarUsuarios())) return; }
+    const d = usrDatos, todos = [d.candidato, ...d.usuarios];
+    const coords = d.usuarios.filter((x) => x.rol === "coordinador");
+    const q = usrBusca.trim().toUpperCase();
+    const lista = todos.filter((x) => !q || `${x.id} ${x.nombre} ${x.coordinador || ""}`.toUpperCase().includes(q));
+    const pinCelda = (x) => {
+      if (!x.pin) return `<small class="muted">${x.id === "CANDIDATO" && x.pin_en_secreto ? "En el secreto COORD_PIN" : "No guardado"}<br>Use "Nuevo PIN"</small>`;
+      return usrVer.has(x.id) ? `<span class="pin">${esc(x.pin)}</span> <button class="btn sm" data-ver="${esc(x.id)}">Ocultar</button>`
+        : `<span class="pin">••••••</span> <button class="btn sm" data-ver="${esc(x.id)}">Ver</button>`;
+    };
+    const fila = (x) => {
+      if (usrEdit === x.id) return `<tr class="editando"><td><b>${esc(x.id)}</b></td><td colspan="6">
+        <form id="fedit" class="grid3" autocomplete="off" style="align-items:end">
+          ${x.id === "CANDIDATO" ? "" : `<div><label class="f">Nombre</label><input id="ed_nom" value="${esc(x.nombre)}" maxlength="80"></div>`}
+          ${x.rol === "gestor" ? `<div><label class="f">Coordinador</label><select id="ed_coord">${coords.map((c) => `<option value="${esc(c.id)}" ${c.id === x.coordinador_id ? "selected" : ""}>${esc(c.nombre)} (${esc(c.id)})</option>`).join("")}</select></div>` : ""}
+          <div><label class="f">PIN nuevo (opcional, ${x.rol === "gestor" ? "6" : "8"} a 10 dígitos)</label><input id="ed_pin" inputmode="numeric" maxlength="10" placeholder="Dejar vacío para no cambiar"></div>
+          <div style="display:flex;gap:6px"><button type="button" class="btn" id="ed_cancel">Cancelar</button><button class="btn pri">Guardar</button></div>
+        </form></td></tr>`;
+      const esCand = x.id === "CANDIDATO";
+      return `<tr class="${x.activo ? "" : "off"}">
+        <td><b>${esc(x.id)}</b></td>
+        <td>${esc(x.nombre)}${x.bloqueos ? `<br><span class="tag pend">Bloqueado</span>` : ""}${x.activo ? "" : `<br><span class="tag">Inactivo</span>`}</td>
+        <td>${ROLES_TXT[x.rol] || esc(x.rol)}</td>
+        <td>${x.rol === "gestor" ? `${esc(x.coordinador || "")}<br><small>${esc(x.coordinador_id || "")}</small>` : x.rol === "coordinador" ? `<small>${x.gestores} gestor${x.gestores === 1 ? "" : "es"}</small>` : ""}</td>
+        <td>${x.rol === "gestor" ? x.votantes : ""}</td>
+        <td>${pinCelda(x)}</td>
+        <td><div class="usr-acc">
+          <button class="btn sm" data-editar="${esc(x.id)}">Editar</button>
+          <button class="btn sm" data-npin="${esc(x.id)}">Nuevo PIN</button>
+          ${x.bloqueos ? `<button class="btn sm" data-desb="${esc(x.id)}">Desbloquear</button>` : ""}
+          ${esCand ? "" : `<button class="btn sm" data-act="${esc(x.id)}" data-v="${x.activo ? 0 : 1}">${x.activo ? "Desactivar" : "Activar"}</button>
+          <button class="btn sm peligro" data-sup="${esc(x.id)}">Suprimir</button>`}
+        </div></td></tr>`;
+    };
+    $("#main").innerHTML = `<div class="ev-grid">
+      <form class="card" id="fnuevo" autocomplete="off"><h2>Crear usuario</h2>
+        <div style="margin-bottom:10px"><label class="f">Rol</label><select id="nu_rol"><option value="gestor">Gestor</option><option value="coordinador">Coordinador</option></select></div>
+        <div style="margin-bottom:10px"><label class="f">Nombre</label><input id="nu_nom" maxlength="80"></div>
+        <div style="margin-bottom:10px" id="nu_cwrap"><label class="f">Coordinador a cargo</label><select id="nu_coord">${coords.map((c) => `<option value="${esc(c.id)}">${esc(c.nombre)} (${esc(c.id)})</option>`).join("")}</select></div>
+        <div style="margin-bottom:10px"><label class="f">PIN (opcional)</label><input id="nu_pin" inputmode="numeric" maxlength="10" placeholder="Vacío = se genera solo"></div>
+        <button class="btn pri" style="width:100%;padding:10px">Crear</button>
+        <p class="muted" style="margin:12px 0 0">Los PIN quedan guardados cifrados y solo el administrador puede verlos. Gestores: 6 a 10 dígitos. Coordinadores y candidato: 8 a 10.</p>
+      </form>
+      <div>
+        <div id="u_msg">${usrMsg ? `<div class="note ${usrMsg.err ? "err" : "ok"}">${esc(usrMsg.t)}</div>` : ""}</div>
+        <div class="barra"><div class="total">${d.usuarios.length + 1} <small>usuarios</small></div>
+          <input id="u_busca" placeholder="Buscar código, nombre o coordinador" value="${esc(usrBusca)}" style="width:280px">
+          <button class="btn" id="u_csv">Descargar usuarios y PIN</button></div>
+        <div class="tabla"><table><thead><tr><th>Código</th><th>Nombre</th><th>Rol</th><th>Coordinador</th><th>Votantes</th><th>PIN</th><th></th></tr></thead>
+          <tbody>${lista.map(fila).join("") || `<tr><td colspan="7" class="empty">Sin resultados.</td></tr>`}</tbody></table></div>
+      </div></div>`;
+    usrMsg = null;
+    const msg = (t, err) => { usrMsg = { t, err }; };
+    const tras = async (r, okTxt) => { msg(r.ok ? okTxt(r) : r.error, !r.ok); if (r.ok) usrEdit = null; await pintarUsuarios(); };
+    $("#nu_rol").onchange = () => $("#nu_cwrap").classList.toggle("hidden", $("#nu_rol").value !== "gestor");
+    $("#nu_rol").onchange();
+    $("#fnuevo").onsubmit = async (e) => { e.preventDefault();
+      const r = await api("/api/admin/usuarios", { method: "POST", body: { rol: $("#nu_rol").value, nombre: $("#nu_nom").value, coordinador_id: $("#nu_coord").value, pin: $("#nu_pin").value } });
+      if (r.ok) usrVer.add(r.usuario.id);
+      await tras(r, (x) => `Creado ${x.usuario.nombre}: código ${x.usuario.id}, PIN ${x.pin}.`); };
+    $("#u_busca").oninput = () => { usrBusca = $("#u_busca").value; const pos = $("#u_busca").selectionStart; pintarUsuarios(false).then(() => { $("#u_busca").focus(); $("#u_busca").setSelectionRange(pos, pos); }); };
+    $("#u_csv").onclick = () => {
+      const c = (x) => `"${String(x ?? "").replace(/"/g, '""')}"`;
+      const csv = "\ufeff" + [["Codigo", "Nombre", "Rol", "Coordinador", "Activo", "PIN"], ...todos.map((x) =>
+        [x.id, x.nombre, ROLES_TXT[x.rol], x.coordinador_id || "", x.activo ? "Si" : "No", x.pin ? "'" + x.pin : "(no guardado)"])].map((f) => f.map(c).join(";")).join("\r\n");
+      descargar(`usuarios_pin_${fechaArchivo()}.csv`, csv, "text/csv;charset=utf-8");
+      msg("Archivo descargado. Contiene todas las claves: guárdelo en un lugar seguro y no lo comparta."); pintarUsuarios(false);
+    };
+    document.querySelectorAll("[data-ver]").forEach((b) => b.onclick = () => { const id = b.dataset.ver; usrVer.has(id) ? usrVer.delete(id) : usrVer.add(id); pintarUsuarios(false); });
+    document.querySelectorAll("[data-editar]").forEach((b) => b.onclick = () => { usrEdit = b.dataset.editar; pintarUsuarios(false); });
+    document.querySelectorAll("[data-npin]").forEach((b) => b.onclick = async () => {
+      const id = b.dataset.npin;
+      if (!confirm(`¿Generar un PIN nuevo para ${id}? El PIN actual deja de servir.`)) return;
+      const r = await api(`/api/admin/usuarios/${id}`, { method: "POST", body: { generar_pin: true } });
+      if (r.ok) usrVer.add(id);
+      await tras(r, (x) => `PIN nuevo de ${id}: ${x.pin}.`); });
+    document.querySelectorAll("[data-desb]").forEach((b) => b.onclick = async () => {
+      const r = await api(`/api/admin/usuarios/${b.dataset.desb}`, { method: "POST", body: { desbloquear: true } });
+      await tras(r, () => `${b.dataset.desb} desbloqueado.`); });
+    document.querySelectorAll("[data-act]").forEach((b) => b.onclick = async () => {
+      const r = await api(`/api/admin/usuarios/${b.dataset.act}`, { method: "POST", body: { activo: b.dataset.v === "1" } });
+      await tras(r, () => `${b.dataset.act} ${b.dataset.v === "1" ? "activado" : "desactivado"}.`); });
+    document.querySelectorAll("[data-sup]").forEach((b) => b.onclick = async () => {
+      const id = b.dataset.sup;
+      if (!confirm(`¿Suprimir a ${id} definitivamente? Esta acción no se puede deshacer.`)) return;
+      const r = await api(`/api/admin/usuarios/${id}/eliminar`, { method: "POST", body: {} });
+      await tras(r, () => `${id} suprimido.`); });
+    if ($("#fedit")) {
+      $("#ed_cancel").onclick = () => { usrEdit = null; pintarUsuarios(false); };
+      $("#fedit").onsubmit = async (e) => { e.preventDefault();
+        const id = usrEdit, body = {};
+        if ($("#ed_nom")) body.nombre = $("#ed_nom").value;
+        if ($("#ed_coord")) body.coordinador_id = $("#ed_coord").value;
+        if ($("#ed_pin").value.trim()) body.pin = $("#ed_pin").value.trim();
+        const r = await api(`/api/admin/usuarios/${id}`, { method: "POST", body });
+        if (r.ok && r.pin) usrVer.add(id);
+        await tras(r, (x) => x.pin ? `${id} guardado. PIN: ${x.pin}.` : `${id} guardado.`); };
+    }
   }
 
   sesion && sesion.usuario?.rol !== "gestor" ? iniciar() : pintarLogin();
