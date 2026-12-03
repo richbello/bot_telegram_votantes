@@ -394,8 +394,15 @@
 
   // Catálogos (deben coincidir con el Worker)
   const CAT = {
-    comunas: ["Comuna 1 Compartir", "Comuna 2 Soacha Central", "Comuna 3 La Despensa", "Comuna 4 Cazucá",
-      "Comuna 5 San Mateo", "Comuna 6 San Humberto", "Corregimiento 1", "Corregimiento 2", "Otro municipio"],
+    zonas: {
+      "SOACHA": ["Comuna 1 Compartir", "Comuna 2 Soacha Central", "Comuna 3 La Despensa", "Comuna 4 Cazucá",
+        "Comuna 5 San Mateo", "Comuna 6 San Humberto", "Corregimiento 1", "Corregimiento 2"],
+      "BOGOTÁ D.C.": ["Localidad 1 Usaquén", "Localidad 2 Chapinero", "Localidad 3 Santa Fe", "Localidad 4 San Cristóbal",
+        "Localidad 5 Usme", "Localidad 6 Tunjuelito", "Localidad 7 Bosa", "Localidad 8 Kennedy", "Localidad 9 Fontibón",
+        "Localidad 10 Engativá", "Localidad 11 Suba", "Localidad 12 Barrios Unidos", "Localidad 13 Teusaquillo",
+        "Localidad 14 Los Mártires", "Localidad 15 Antonio Nariño", "Localidad 16 Puente Aranda", "Localidad 17 La Candelaria",
+        "Localidad 18 Rafael Uribe Uribe", "Localidad 19 Ciudad Bolívar", "Localidad 20 Sumapaz"],
+    },
     rangos: ["18-25", "26-35", "36-45", "46-60", "61+"],
     generos: ["Mujer", "Hombre", "Otro", "Prefiere no decir"],
     intereses: ["Seguridad", "Empleo", "Salud", "Educación", "Juventud", "Adulto mayor", "Movilidad", "Vivienda", "Medio ambiente", "Deporte y cultura"],
@@ -441,9 +448,10 @@
         <div class="field"><label>Puesto de votación</label><input id="c_pue" maxlength="120"></div>
         <div class="grid2">
           <div class="field"><label>Mesa</label><input id="c_mesa" inputmode="numeric" maxlength="3"></div>
-          <div class="field"><label>Municipio</label><input id="c_mun" value="SOACHA" maxlength="60"></div>
+          <div class="field"><label>Municipio</label><input id="c_mun" value="SOACHA" maxlength="60" list="municipios"></div>
         </div>
         <div class="field"><label>Dirección del puesto (opcional)</label><input id="c_dir" maxlength="120"></div>
+        <datalist id="municipios"><option value="SOACHA"><option value="BOGOTÁ D.C."></datalist>
         <div id="c_msg"></div>
         <div class="grid2"><button type="button" class="btn" id="c_cancel">Cancelar</button><button class="btn pri">Guardar puesto</button></div>
       </form>` : "";
@@ -483,14 +491,19 @@
               <div class="field"><label>Puesto de votación</label><input id="r_pue" maxlength="120"></div>
               <div class="grid2">
                 <div class="field"><label>Mesa</label><input id="r_mesa" inputmode="numeric" maxlength="3"></div>
-                <div class="field"><label>Municipio</label><input id="r_mun" value="SOACHA" maxlength="60"></div>
+                <div class="field"><label>Municipio</label><input id="r_mun" value="SOACHA" maxlength="60" list="municipios"></div>
               </div>
               <div class="field"><label>Dirección del puesto (opcional)</label><input id="r_dir" maxlength="120"></div>
+              <datalist id="municipios"><option value="SOACHA"><option value="BOGOTÁ D.C."></datalist>
             </div>
           </div>
           <div class="seg">
             <b>Datos para invitarlo a eventos</b>
-            <div class="field"><label>Comuna</label><select id="r_com"><option value="">Seleccione</option>${CAT.comunas.map((c) => `<option>${esc(c)}</option>`).join("")}</select></div>
+            <div class="grid2">
+              <div class="field"><label>Municipio donde vive</label><select id="r_res">
+                <option value="SOACHA">Soacha</option><option value="BOGOTÁ D.C.">Bogotá D.C.</option><option value="OTRO">Otro municipio</option></select></div>
+              <div class="field" id="r_comwrap"><label id="r_comlbl">Comuna</label><select id="r_com"></select></div>
+            </div>
             <div class="field"><label>Barrio</label><input id="r_bar" maxlength="60" list="barrios" autocomplete="off" placeholder="Escriba y elija de la lista"><datalist id="barrios"></datalist></div>
             <div class="grid2">
               <div class="field"><label>Edad</label><select id="r_eda"><option value="">Seleccione</option>${CAT.rangos.map((c) => `<option>${esc(c)}</option>`).join("")}</select></div>
@@ -585,7 +598,7 @@ function leerRegistraduria(texto) {
       }
       if (d.puesto) $(`#${pre}_pue`).value = d.puesto;
       if (d.mesa) $(`#${pre}_mesa`).value = d.mesa;
-      if (d.municipio) $(`#${pre}_mun`).value = d.municipio;
+      if (d.municipio) { $(`#${pre}_mun`).value = d.municipio; $(`#${pre}_mun`).dispatchEvent(new Event("change")); }
       if (d.direccion) $(`#${pre}_dir`).value = d.direccion;
       ["pue", "mesa", "mun", "dir"].forEach((c) => $(`#${pre}_${c}`).dispatchEvent(new Event("input")));
       const falta = [!d.puesto && "el puesto", !d.mesa && "la mesa"].filter(Boolean);
@@ -620,7 +633,28 @@ function leerRegistraduria(texto) {
     $("#r_pend").onchange = () => $("#r_lugar").classList.toggle("hidden", $("#r_pend").checked);
 
     // Borrador: si el navegador recarga la página al volver de la Registraduría, no se pierde lo escrito
-    const campos = ["r_ced", "r_nom", "r_tel", "r_pue", "r_mesa", "r_mun", "r_dir", "r_com", "r_bar", "r_eda", "r_gen"];
+    const campos = ["r_ced", "r_nom", "r_tel", "r_pue", "r_mesa", "r_mun", "r_dir", "r_res", "r_com", "r_bar", "r_eda", "r_gen"];
+    // Municipio donde vive → lista de comunas (Soacha) o localidades (Bogotá)
+    const zonasRes = () => {
+      const m = $("#r_res").value, previo = $("#r_com").value;
+      if (m === "OTRO") {
+        $("#r_com").innerHTML = `<option value="Otro municipio">Otro municipio</option>`;
+        $("#r_comwrap").classList.add("hidden");
+      } else {
+        $("#r_comlbl").textContent = m === "BOGOTÁ D.C." ? "Localidad" : "Comuna";
+        $("#r_com").innerHTML = `<option value="">Seleccione</option>` + CAT.zonas[m].map((c) => `<option>${esc(c)}</option>`).join("");
+        if (CAT.zonas[m].includes(previo)) $("#r_com").value = previo;
+        $("#r_comwrap").classList.remove("hidden");
+      }
+      $("#r_com").dispatchEvent(new Event("change"));
+    };
+    $("#r_res").addEventListener("change", zonasRes); zonasRes();
+    // Si el puesto queda en Bogotá, sugiere Bogotá como municipio de residencia (se puede cambiar)
+    $("#r_mun").addEventListener("change", () => {
+      const v = $("#r_mun").value.toUpperCase();
+      const m = v.includes("BOGOT") ? "BOGOTÁ D.C." : v.includes("SOACHA") ? "SOACHA" : null;
+      if (m && m !== $("#r_res").value && !$("#r_com").value) { $("#r_res").value = m; zonasRes(); }
+    });
     montarPegado("r");
     // Barrios ya usados por el equipo, para que se escriban igual
     api("/api/catalogos").then((d) => {
@@ -632,10 +666,14 @@ function leerRegistraduria(texto) {
     const guardar = () => { try { sessionStorage.setItem("borrador", JSON.stringify(Object.fromEntries(campos.map((c) => [c, $("#" + c).value])))); } catch {} };
     try {
       const b = JSON.parse(sessionStorage.getItem("borrador") || "null");
-      if (b) { campos.forEach((c) => { if (b[c]) $("#" + c).value = b[c]; }); if (b.r_ced) revisar(); }
+      if (b) {
+        campos.forEach((c) => { if (b[c] && c !== "r_com") $("#" + c).value = b[c]; });
+        zonasRes(); if (b.r_com) $("#r_com").value = b.r_com;
+        if (b.r_ced) revisar();
+      }
     } catch {}
     campos.forEach((c) => $("#" + c).addEventListener("input", guardar));
-    ["r_com", "r_eda", "r_gen"].forEach((c) => $("#" + c).addEventListener("change", guardar));
+    ["r_res", "r_com", "r_eda", "r_gen"].forEach((c) => $("#" + c).addEventListener("change", guardar));
 
     $("#r_ir").onclick = async () => {
       const ced = $("#r_ced").value.replace(/\D/g, "");

@@ -170,6 +170,14 @@
   const opciones = (lista, sel, vacio = "Todos") => `<option value="">${vacio}</option>` +
     lista.map((x) => { const v = typeof x === "string" ? x : x.id, n = typeof x === "string" ? x : `${x.nombre} (${x.id})`;
       return `<option value="${esc(v)}" ${v === sel ? "selected" : ""}>${esc(n)}</option>`; }).join("");
+  // Comunas (Soacha) y localidades (Bogotá) agrupadas por municipio
+  const opcionesZona = (sel, vacio) => {
+    if (!CAT.zonas) return opciones(CAT.comunas, sel, vacio);
+    const op = (x) => `<option value="${esc(x)}" ${x === sel ? "selected" : ""}>${esc(x)}</option>`;
+    return `<option value="">${vacio}</option>` +
+      Object.entries(CAT.zonas).map(([m, l]) => `<optgroup label="${esc(m)}">${l.map(op).join("")}</optgroup>`).join("") +
+      op("Otro municipio");
+  };
   const qs = (o) => new URLSearchParams(Object.entries(o).filter(([, v]) => v !== "" && v != null)).toString();
 
   // ───────── base ─────────
@@ -179,7 +187,7 @@
     $("#main").innerHTML = `<div class="layout">
       <form class="card filtros" id="ff" autocomplete="off"><h2>Filtrar</h2>
         <div class="field"><label class="f">Nombre o cédula</label><input id="f_q" value="${esc(f.q || "")}"></div>
-        <div class="field"><label class="f">Comuna</label><select id="f_comuna">${opciones(CAT.comunas, f.comuna, "Todas")}</select></div>
+        <div class="field"><label class="f">Comuna / localidad</label><select id="f_comuna">${opcionesZona(f.comuna, "Todas")}</select></div>
         <div class="field"><label class="f">Barrio</label><select id="f_barrio">${opciones(barrios, f.barrio)}</select></div>
         <div class="grid2">
           <div class="field"><label class="f">Edad</label><select id="f_edad">${opciones(CAT.rangos, f.edad)}</select></div>
@@ -239,7 +247,7 @@
     ultimo = d;
     $("#total").innerHTML = `${d.total} <small>votante${d.total === 1 ? "" : "s"}</small>`;
     $("#tabla").innerHTML = d.filas.length ? `<table><thead><tr>
-        <th><input type="checkbox" id="sel_todos" aria-label="Seleccionar página"></th><th>Nombre</th><th>Celular</th><th>Comuna y barrio</th>
+        <th><input type="checkbox" id="sel_todos" aria-label="Seleccionar página"></th><th>Nombre</th><th>Celular</th><th>Comuna / localidad y barrio</th>
         <th>Edad</th><th>Género</th><th>Intereses</th><th>Puesto</th><th>Gestor</th><th></th></tr></thead><tbody>
       ${d.filas.map((v) => `<tr class="${seleccion.has(v.ref) ? "sel" : ""}">
         <td><input type="checkbox" data-sel="${v.ref}" ${seleccion.has(v.ref) ? "checked" : ""} aria-label="Seleccionar"></td>
@@ -273,7 +281,7 @@
       <div class="grid2" style="margin-bottom:10px">
         <div><label class="f">Nombre</label><input id="e_nombre" value="${esc(v.nombre || "")}"></div>
         <div><label class="f">Celular</label><input id="e_telefono" value="${esc(v.telefono || "")}"></div></div>
-      <div style="margin-bottom:10px"><label class="f">Comuna</label><select id="e_comuna">${opciones(CAT.comunas, v.comuna, "Sin dato")}</select></div>
+      <div style="margin-bottom:10px"><label class="f">Comuna / localidad</label><select id="e_comuna">${opcionesZona(v.comuna, "Sin dato")}</select></div>
       <div style="margin-bottom:10px"><label class="f">Barrio</label><input id="e_barrio" list="e_barrios" value="${esc(v.barrio || "")}">
         <datalist id="e_barrios">${[...new Set(CAT.barrios.map((b) => b.barrio))].map((b) => `<option value="${esc(b)}">`).join("")}</datalist></div>
       <div class="grid2" style="margin-bottom:10px">
