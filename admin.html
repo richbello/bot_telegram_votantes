@@ -89,6 +89,10 @@
   .usr-acc{display:flex;gap:4px;flex-wrap:wrap}
   tr.off td{opacity:.55}
   tr.editando td{background:#F2F8F6}
+  .tag.cero{background:var(--err-soft);color:var(--err)}
+  .act-f{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:12px}
+  .act-f>div{min-width:150px}
+  td.n,th.n{text-align:right;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -97,6 +101,7 @@
   <nav class="hidden" id="tabs" role="tablist">
     <button role="tab" aria-selected="true" data-tab="base">Base de votantes</button>
     <button role="tab" aria-selected="false" data-tab="eventos">Eventos</button>
+    <button role="tab" aria-selected="false" data-tab="act">Actividad</button>
     <button role="tab" aria-selected="false" data-tab="mant" id="tab_mant" class="hidden">Mantenimiento</button>
     <button role="tab" aria-selected="false" data-tab="usr" id="tab_usr" class="hidden">Usuarios</button>
   </nav>
@@ -167,7 +172,7 @@
   function mostrar(t) {
     tab = t;
     document.querySelectorAll("#tabs button").forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === t));
-    if (t === "base") pintarBase(); else if (t === "eventos") pintarEventos(); else if (t === "usr") pintarUsuarios(); else pintarMant();
+    if (t === "base") pintarBase(); else if (t === "eventos") pintarEventos(); else if (t === "usr") pintarUsuarios(); else if (t === "act") pintarActividad(); else pintarMant();
   }
   $("#refrescar").onclick = async () => {
     const c = await api("/api/catalogos"); if (c.ok) CAT = c;
@@ -515,6 +520,87 @@
       if (r.ok) { const c = await api("/api/catalogos"); if (c.ok) CAT = c; await cargarEventos(); seleccion.clear(); editando = null; eventoActual = null; }
       await pintarMant(); msg(r.ok ? r.mensaje : r.error, !r.ok);
     });
+  }
+
+  // ───────── actividad del equipo ─────────
+  const ACC_TXT = {
+    login: "Ingresó", registrar_votante: "Registró votante", registrar_pendiente: "Registró votante sin puesto",
+    asignar_votante: "Registró votante de la base", completar_puesto: "Completó puesto", editar_votante: "Editó votante",
+    reasignar: "Reasignó votantes", suprimir_datos: "Borró datos de votante", crear_usuario: "Creó usuario",
+    crear_lote: "Carga masiva de usuarios", nuevo_pin: "Generó PIN nuevo", activar_usuario: "Activó usuario",
+    desactivar_usuario: "Desactivó usuario", crear_evento: "Creó evento", invitar: "Invitó a evento",
+    bloqueo_login: "Bloqueo por PIN errado", bloqueo_login_conexion: "5 PIN errados (conexión bloqueada)",
+    bloqueo_login_total: "50 PIN errados (usuario bloqueado)", mant_desbloquear: "Desbloqueó usuarios",
+    mant_borrar_eventos: "Borró eventos", mant_borrar_auditoria: "Borró historial", mant_dejar_en_blanco: "Dejó el equipo en blanco",
+    admin_crear_usuario: "Admin: creó usuario", admin_editar_usuario: "Admin: editó usuario", admin_pin: "Admin: cambió PIN",
+    admin_suprimir_usuario: "Admin: suprimió usuario", admin_desbloquear: "Admin: desbloqueó",
+  };
+  const TIPOS_ACT = { "": "Todas", ingresos: "Ingresos", registros: "Registro de votantes", votantes: "Cambios a votantes",
+    usuarios: "Usuarios y PIN", eventos: "Eventos", bloqueos: "PIN errados", mantenimiento: "Mantenimiento" };
+  const ROL_ACT = { candidato: "Candidato", coordinador: "Coordinador", gestor: "Gestor", administrador: "Administrador" };
+  const hoyCol = () => new Date(Date.now() - 5 * 3600e3).toISOString().slice(0, 10);
+  const masDias = (f, n) => new Date(new Date(f + "T12:00:00Z").getTime() + n * 864e5).toISOString().slice(0, 10);
+  let actF = null, actDatos = null;
+  async function pintarActividad() {
+    if (!actF) actF = { desde: hoyCol(), hasta: hoyCol(), usuario: "", tipo: "" };
+    $("#main").innerHTML = `<p class="empty">Cargando…</p>`;
+    const d = await api(`/api/actividad?${qs(actF)}`);
+    if (!d.ok) return ($("#main").innerHTML = `<div class="note err">${esc(d.error)}</div>`);
+    actDatos = d;
+    const h = (t) => (t ? t.slice(11, 16) : "");
+    const dia = (t) => (t ? t.slice(0, 10) : "");
+    const unDia = d.desde === d.hasta;
+    const hora = (t) => (unDia ? h(t) : `${dia(t).slice(5)} ${h(t)}`);
+    const equipo = d.resumen.filter((r) => r.rol === "gestor" || r.rol === "coordinador");
+    const sinAct = equipo.filter((r) => r.activo && !r.acciones).length;
+    const tot = (k) => d.resumen.reduce((a, r) => a + (r[k] || 0), 0);
+    const personas = [...new Map(d.resumen.map((r) => [r.id, r])).values()];
+    $("#main").innerHTML = `
+      <form class="card act-f" id="factf" autocomplete="off">
+        <div><label class="f">Desde</label><input type="date" id="af_desde" value="${esc(actF.desde)}"></div>
+        <div><label class="f">Hasta</label><input type="date" id="af_hasta" value="${esc(actF.hasta)}"></div>
+        <div><label class="f">Persona</label><select id="af_usr"><option value="">Todo el equipo</option>${personas.map((r) => `<option value="${esc(r.id)}" ${r.id === actF.usuario ? "selected" : ""}>${esc(r.nombre)} (${esc(r.id)})</option>`).join("")}</select></div>
+        <div><label class="f">Tipo de acción</label><select id="af_tipo">${Object.entries(TIPOS_ACT).map(([k, v]) => `<option value="${k}" ${k === actF.tipo ? "selected" : ""}>${v}</option>`).join("")}</select></div>
+        <button class="btn pri">Consultar</button>
+        <button type="button" class="btn" data-rango="0">Hoy</button>
+        <button type="button" class="btn" data-rango="1">Ayer</button>
+        <button type="button" class="btn" data-rango="7">Últimos 7 días</button>
+        <button type="button" class="btn" id="af_csv" style="margin-left:auto">Descargar</button>
+      </form>
+      <div class="cifras" style="grid-template-columns:repeat(4,1fr);margin-top:0">
+        <div><b>${tot("ingresos")}</b><span>ingresos</span></div>
+        <div><b>${tot("registros")}</b><span>votantes registrados</span></div>
+        <div><b>${tot("completados")}</b><span>puestos completados</span></div>
+        <div><b>${sinAct}</b><span>personas del equipo sin actividad</span></div>
+      </div>
+      <h2 style="margin-top:18px">Resumen por persona <small class="muted">${unDia ? esc(d.desde) : `${esc(d.desde)} a ${esc(d.hasta)}`} · hora de Colombia</small></h2>
+      <div class="tabla"><table><thead><tr><th>Persona</th><th>Rol</th><th>Coordinador</th><th class="n">Ingresos</th><th class="n">Primera actividad</th><th class="n">Última actividad</th><th class="n">Votantes registrados</th><th class="n">Puestos completados</th><th class="n">Acciones</th></tr></thead>
+        <tbody>${d.resumen.map((r) => `<tr class="${r.activo ? "" : "off"}">
+          <td><b>${esc(r.nombre)}</b><br><small>${esc(r.id)}</small>${r.activo && !r.acciones && r.rol !== "candidato" ? ` <span class="tag cero">Sin actividad</span>` : ""}${r.bloqueos ? ` <span class="tag pend">PIN errado</span>` : ""}${r.activo ? "" : ` <span class="tag">Inactivo</span>`}</td>
+          <td>${ROL_ACT[r.rol] || ""}</td><td>${esc(r.coordinador || "")}</td>
+          <td class="n">${r.ingresos || 0}</td><td class="n">${hora(r.primera)}</td><td class="n">${hora(r.ultima)}</td>
+          <td class="n">${r.registros || 0}</td><td class="n">${r.completados || 0}</td><td class="n">${r.acciones || 0}</td></tr>`).join("") || `<tr><td colspan="9" class="empty">Sin personas.</td></tr>`}</tbody></table></div>
+      <h2 style="margin-top:18px">Detalle de acciones ${d.recortado ? `<small class="muted">(se muestran las 500 más recientes; acote las fechas)</small>` : ""}</h2>
+      <div class="tabla"><table><thead><tr><th>Fecha y hora</th><th>Persona</th><th>Acción</th><th>Detalle</th></tr></thead>
+        <tbody>${d.detalle.map((a) => `<tr><td style="white-space:nowrap">${esc(dia(a.hora))} <b>${esc(h(a.hora))}</b></td>
+          <td>${esc(a.nombre || "")} <small>${esc(a.usuario_id || "")}</small></td><td>${esc(ACC_TXT[a.accion] || a.accion)}</td><td><small>${esc(a.detalle || "")}</small></td></tr>`).join("")
+          || `<tr><td colspan="4" class="empty">No hay acciones en este periodo.</td></tr>`}</tbody></table></div>`;
+    const leer = () => { actF = { desde: $("#af_desde").value || hoyCol(), hasta: $("#af_hasta").value || $("#af_desde").value || hoyCol(), usuario: $("#af_usr").value, tipo: $("#af_tipo").value }; };
+    $("#factf").onsubmit = (e) => { e.preventDefault(); leer(); pintarActividad(); };
+    document.querySelectorAll("[data-rango]").forEach((b) => b.onclick = () => {
+      leer(); const n = +b.dataset.rango, hoy = hoyCol();
+      if (n === 0) actF.desde = actF.hasta = hoy;
+      else if (n === 1) actF.desde = actF.hasta = masDias(hoy, -1);
+      else { actF.desde = masDias(hoy, -6); actF.hasta = hoy; }
+      pintarActividad(); });
+    $("#af_csv").onclick = () => {
+      const c = (x) => `"${String(x ?? "").replace(/"/g, '""')}"`;
+      const res = [["Codigo", "Persona", "Rol", "Coordinador", "Ingresos", "Primera actividad", "Ultima actividad", "Votantes registrados", "Puestos completados", "Acciones"],
+        ...d.resumen.map((r) => [r.id, r.nombre, ROL_ACT[r.rol] || "", r.coordinador || "", r.ingresos || 0, r.primera || "", r.ultima || "", r.registros || 0, r.completados || 0, r.acciones || 0])];
+      const det = [["Fecha y hora", "Codigo", "Persona", "Accion", "Detalle"], ...d.detalle.map((a) => [a.hora, a.usuario_id, a.nombre, ACC_TXT[a.accion] || a.accion, a.detalle])];
+      const csv = "\ufeff" + [...res, [], ...det].map((f) => f.map(c).join(";")).join("\r\n");
+      descargar(`actividad_${d.desde}_a_${d.hasta}.csv`, csv, "text/csv;charset=utf-8");
+    };
   }
 
   // ───────── usuarios (solo administrador) ─────────
