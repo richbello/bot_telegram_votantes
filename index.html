@@ -287,7 +287,7 @@
     try { sessionStorage.setItem("vista", vista); } catch {}
     $("#chat").classList.toggle("hidden", vista !== "chat");
     $("#equipo").classList.toggle("hidden", vista !== "equipo");
-    $("#toggle").textContent = vista === "chat" ? "Equipo" : "Consulta";
+    $("#toggle").textContent = vista === "chat" ? "Equipo" : "\u2190 Consultar puesto";
     document.querySelector(".app").classList.toggle("modo-equipo", vista === "equipo");
     if (vista === "equipo") sesion ? cargarPanel() : pintarLogin();
   }
@@ -864,7 +864,7 @@ function leerRegistraduria(texto) {
     vista = "equipo";
     $("#chat").classList.add("hidden"); $("#equipo").classList.remove("hidden");
     document.querySelector(".app").classList.add("modo-equipo");
-    $("#toggle").textContent = "Consulta";
+    $("#toggle").textContent = "\u2190 Consultar puesto";
     $("#toggle").onclick = () => { history.replaceState(null, "", location.pathname); location.reload(); };
     const d = await api("/api/rsvp?t=" + encodeURIComponent(token));
     if (!d.ok) return ($("#equipo").innerHTML = `<div class="card"><h3>Invitación</h3><div class="note err">${esc(d.error)}</div></div>`);
