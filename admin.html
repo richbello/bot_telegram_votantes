@@ -93,6 +93,36 @@
   .act-f{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:12px}
   .act-f>div{min-width:150px}
   td.n,th.n{text-align:right;white-space:nowrap}
+  .viz{--viz-1:#257de0;--c1:#257de0;--c2:#f47230;--c3:#00b894;--c4:#f2a600;--c5:#ee7fac;--c6:#008a17;--c7:#6a4ce2;--c8:#ec4647;
+    --e1:#b7a9f5;--e2:#9887ef;--e3:#7a62e8;--e4:#6a4ce2;--e5:#4d32b8;--viz-muted:#c2c2c2;--viz-grid:#e7e7e7;--viz-axis:#c2c2c2;--viz-ink:#191919;--viz-ink2:#666}
+  .viz-ley{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:.78rem;color:var(--viz-ink2);margin:-4px 0 12px}
+  .viz-ley i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+  .viz-tiles .card{border-top:4px solid var(--acento,var(--line))}
+  .viz-tiles{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:14px}
+  .viz-tiles .card{padding:14px}
+  .viz-tiles b{display:block;font-size:1.6rem;font-weight:700;line-height:1.1}
+  .viz-tiles .hero b{font-size:3rem}
+  .viz-tiles span{font-size:.8rem;color:var(--viz-ink2)}
+  .viz-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .viz-grid .ancho{grid-column:1/-1}
+  .viz-card h3{margin:0;font-size:1rem;font-weight:700}
+  .viz-card .sub{font-size:.78rem;color:var(--viz-ink2);margin:2px 0 12px}
+  .viz-head{display:flex;justify-content:space-between;align-items:start;gap:8px}
+  .hb{display:grid;grid-template-columns:minmax(110px,38%) 1fr;gap:6px 10px;align-items:center;font-size:.82rem}
+  .hb .lbl{overflow-wrap:anywhere;color:var(--viz-ink)}
+  .hb .fila{display:flex;align-items:center;gap:8px;min-height:24px;outline:none;border-radius:4px}
+  .hb .fila:hover .bar,.hb .fila:focus .bar{filter:brightness(1.12)}
+  .hb .fila:focus-visible{box-shadow:0 0 0 2px var(--pri-soft)}
+  .hb .bar{height:14px;background:var(--viz-1);border-radius:0 4px 4px 0;min-width:2px}
+  .hb .bar.gris{background:var(--viz-muted)!important}
+  .hb .bar.gris{background:var(--viz-muted)}
+  .hb .val{font-size:.78rem;color:var(--viz-ink2);white-space:nowrap;font-variant-numeric:tabular-nums}
+  .hb .val b{color:var(--viz-ink);font-weight:600}
+  .viz svg text{font-family:inherit}
+  .viz-tip{position:fixed;pointer-events:none;background:#fff;border:1px solid rgba(11,11,11,.12);box-shadow:0 4px 14px rgba(0,0,0,.08);border-radius:8px;padding:6px 10px;font-size:.8rem;z-index:50;display:none}
+  .viz-tip b{display:block;font-size:.95rem}
+  .viz-tabla{max-height:340px;overflow:auto}
+  @media (max-width:900px){.viz-grid{grid-template-columns:1fr}.viz-tiles{grid-template-columns:repeat(2,1fr)}}
 </style>
 </head>
 <body>
@@ -102,6 +132,7 @@
     <button role="tab" aria-selected="true" data-tab="base">Base de votantes</button>
     <button role="tab" aria-selected="false" data-tab="eventos">Eventos</button>
     <button role="tab" aria-selected="false" data-tab="act">Actividad</button>
+    <button role="tab" aria-selected="false" data-tab="graf" id="tab_graf" class="hidden">Gráficas</button>
     <button role="tab" aria-selected="false" data-tab="mant" id="tab_mant" class="hidden">Mantenimiento</button>
     <button role="tab" aria-selected="false" data-tab="usr" id="tab_usr" class="hidden">Usuarios</button>
   </nav>
@@ -160,6 +191,8 @@
     $("#tabs").classList.remove("hidden"); $("#salir").classList.remove("hidden"); $("#refrescar").classList.remove("hidden");
     $("#tab_mant").classList.toggle("hidden", yo().rol !== "candidato");
     $("#tab_usr").classList.toggle("hidden", !yo().admin);
+    $("#tab_graf").classList.toggle("hidden", yo().rol !== "candidato");
+    if (tab === "graf" && yo().rol !== "candidato") tab = "base";
     if (tab === "usr" && !yo().admin) tab = "base";
     $("#quien").textContent = yo().admin ? "Administrador" : yo().rol === "candidato" ? "Candidato" : `${yo().nombre} · Coordinador ${yo().id}`;
     const c = await api("/api/catalogos"); if (!c.ok) return;
@@ -172,7 +205,7 @@
   function mostrar(t) {
     tab = t;
     document.querySelectorAll("#tabs button").forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === t));
-    if (t === "base") pintarBase(); else if (t === "eventos") pintarEventos(); else if (t === "usr") pintarUsuarios(); else if (t === "act") pintarActividad(); else pintarMant();
+    if (t === "base") pintarBase(); else if (t === "eventos") pintarEventos(); else if (t === "usr") pintarUsuarios(); else if (t === "act") pintarActividad(); else if (t === "graf") pintarGraficas(); else pintarMant();
   }
   $("#refrescar").onclick = async () => {
     const c = await api("/api/catalogos"); if (c.ok) CAT = c;
@@ -600,6 +633,138 @@
       const det = [["Fecha y hora", "Codigo", "Persona", "Accion", "Detalle"], ...d.detalle.map((a) => [a.hora, a.usuario_id, a.nombre, ACC_TXT[a.accion] || a.accion, a.detalle])];
       const csv = "\ufeff" + [...res, [], ...det].map((f) => f.map(c).join(";")).join("\r\n");
       descargar(`actividad_${d.desde}_a_${d.hasta}.csv`, csv, "text/csv;charset=utf-8");
+    };
+  }
+
+  // ───────── gráficas (candidato y administrador) ─────────
+  let grafF = { desde: "", hasta: "", coordinador: "", gestor: "", reside: "" }, grafTabla = new Set(), grafDatos = null;
+  const fmt = (n) => Number(n || 0).toLocaleString("es-CO");
+  const pct = (n, t) => (t ? Math.round((n / t) * 1000) / 10 : 0).toLocaleString("es-CO") + "%";
+  const GRIS = new Set(["Sin dato", "Otros", "Sin puesto", "Sin coordinador", "Otro municipio"]);
+  const fechaCorta = (d) => { const m = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]; return `${Number(d.slice(8))} ${m[Number(d.slice(5, 7)) - 1]}`; };
+  function tip(e, html) {
+    let t = $("#viz-tip"); if (!t) { t = document.createElement("div"); t.id = "viz-tip"; t.className = "viz-tip"; document.body.appendChild(t); }
+    if (!html) { t.style.display = "none"; return; }
+    t.innerHTML = html; t.style.display = "block";
+    const r = e.target.getBoundingClientRect ? e.target.getBoundingClientRect() : { left: 0, top: 0, width: 0 };
+    const x = e.clientX || r.left + r.width / 2, y = e.clientY || r.top;
+    t.style.left = Math.min(window.innerWidth - t.offsetWidth - 8, x + 12) + "px"; t.style.top = Math.max(8, y - t.offsetHeight - 10) + "px";
+  }
+  // Barras horizontales ordenadas: una sola serie, valor y porcentaje en la punta
+  function barrasH(id, titulo, sub, filas, total, fijo, color, leyenda) {
+    // "Sin dato", "Otros" y similares siempre al final (salvo listas con orden propio, como la edad)
+    if (!fijo) filas = [...filas.filter((f) => !GRIS.has(f.k) && !f.otros), ...filas.filter((f) => GRIS.has(f.k) || f.otros)];
+    const max = Math.max(1, ...filas.map((f) => f.n));
+    const cuerpo = filas.length ? `<div class="hb">${filas.map((f) => `<div class="lbl">${esc(f.k)}</div>
+      <div class="fila" tabindex="0" data-tip="${esc(f.k)}|${fmt(f.n)}|${pct(f.n, total)}">
+        <div class="bar ${GRIS.has(f.k) || f.otros ? "gris" : ""}" style="width:${Math.max(0.4, (f.n / max) * 78)}%;background:${typeof color === "function" ? color(f) || "var(--viz-muted)" : color || "var(--viz-1)"}"></div>
+        <div class="val"><b>${fmt(f.n)}</b> · ${pct(f.n, total)}</div></div>`).join("")}</div>` : `<p class="empty">Sin datos para estos filtros.</p>`;
+    const ley = leyenda && leyenda.length ? `<div class="viz-ley">${leyenda.map(([t, c]) => `<span><i style="background:${c}"></i>${esc(t)}</span>`).join("")}</div>` : "";
+    return tarjeta(id, titulo, sub, ley + cuerpo, filas.map((f) => [f.k, f.n, pct(f.n, total)]), ["", "Votantes", "%"]);
+  }
+  // Columnas por día: una serie; la etiqueta solo en el día más alto
+  function columnas(id, titulo, sub, filas, campo, etiqueta, extra, color = "var(--viz-1)") {
+    const W = 760, H = 190, L = 40, R = 12, T = 14, B = 26, ancho = W - L - R, alto = H - T - B;
+    const max = Math.max(...filas.map((f) => f[campo]), 0);
+    const paso = max <= 4 ? 1 : Math.pow(10, Math.floor(Math.log10(max / 4)));
+    const tick = [1, 2, 5, 10].map((m) => m * paso).find((s) => max / s <= 4) || paso * 10;
+    const top = Math.max(tick, Math.ceil(max / tick) * tick);
+    const ticks = []; for (let v = 0; v <= top; v += tick) ticks.push(v);
+    const n = filas.length, slot = ancho / Math.max(1, n), bw = Math.max(2, Math.min(14, slot * 0.62));
+    const Y = (v) => T + alto - (v / top) * alto;
+    const iMax = filas.reduce((a, f, i) => (f[campo] > filas[a][campo] ? i : a), 0);
+    const cadaX = Math.ceil(n / 8);
+    const svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${esc(titulo)}">
+      ${ticks.map((v) => `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--viz-${v ? "grid" : "axis"})"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end" font-size="11" fill="var(--viz-ink2)" style="font-variant-numeric:tabular-nums">${fmt(v)}</text>`).join("")}
+      ${filas.map((f, i) => { const x = L + i * slot + (slot - bw) / 2, v = f[campo], h = Y(0) - Y(v);
+        const barra = v ? `<path d="M${x} ${Y(0)}V${Y(v) + Math.min(4, h)}q0 -4 4 -4h${bw - 8}q4 0 4 4V${Y(0)}z" fill="${color}"/>` : "";
+        return `<g class="col" tabindex="0" data-tip="${esc(fechaCorta(f.k))}|${fmt(v)} ${etiqueta}${extra ? "|" + extra(f) : ""}">
+          <rect x="${L + i * slot}" y="${T}" width="${slot}" height="${alto}" fill="transparent"/>${barra}
+          ${i === iMax && max ? `<text x="${x + bw / 2}" y="${Y(v) - 5}" text-anchor="middle" font-size="11" font-weight="600" fill="var(--viz-ink)">${fmt(v)}</text>` : ""}
+          ${(i % cadaX === 0 && n - 1 - i >= cadaX / 2) || i === n - 1 ? `<text x="${x + bw / 2}" y="${H - 8}" text-anchor="middle" font-size="11" fill="var(--viz-ink2)">${fechaCorta(f.k)}</text>` : ""}</g>`; }).join("")}
+    </svg>`;
+    return tarjeta(id, titulo, sub, svg, filas.map((f) => [f.k, f[campo], ...(extra ? [f.personas] : [])]), ["Fecha", etiqueta, ...(extra ? ["Personas distintas"] : [])], true);
+  }
+  function tarjeta(id, titulo, sub, cuerpo, tabla, enc, ancho) {
+    const verTabla = grafTabla.has(id);
+    const t = `<div class="viz-tabla"><table><thead><tr>${enc.map((e) => `<th>${esc(e)}</th>`).join("")}</tr></thead><tbody>${tabla.map((f) => `<tr>${f.map((c, i) => `<td class="${i ? "n" : ""}">${esc(typeof c === "number" ? fmt(c) : c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+    return `<div class="card viz-card ${ancho ? "ancho" : ""}"><div class="viz-head"><div><h3>${esc(titulo)}</h3><div class="sub">${esc(sub)}</div></div>
+      <button class="btn sm" data-vtabla="${id}">${verTabla ? "Ver gráfica" : "Ver tabla"}</button></div>${verTabla ? t : cuerpo}</div>`;
+  }
+  async function pintarGraficas() {
+    const main = $("#main");
+    if (!main.querySelector(".viz")) main.innerHTML = `<p class="empty">Cargando…</p>`; else main.style.opacity = ".5";
+    const d = await api(`/api/estadisticas?${qs(grafF)}`);
+    main.style.opacity = "";
+    if (!d.ok) return (main.innerHTML = `<div class="note err">${esc(d.error)}</div>`);
+    grafDatos = d;
+    const T = d.totales, tot = T.registrados || 0;
+    // El color sigue a la entidad: cada coordinador conserva su color en todas las gráficas (orden fijo por código)
+    const ordenCoord = [...(CAT.coordinadores || [])].map((c) => c.id).sort();
+    const colCoord = (cid) => { const i = ordenCoord.indexOf(cid); return i >= 0 && i < 8 ? `var(--c${i + 1})` : null; };
+    const leyCoord = ordenCoord.slice(0, 8).filter((id) => d.coordinadores.some((f) => f.cid === id) || d.gestores.some((f) => f.cid === id))
+      .map((id) => [(CAT.coordinadores.find((c) => c.id === id) || {}).nombre || id, colCoord(id)]);
+    const SOA = new Set((d.zonas || {})["SOACHA"] || []), BOG = new Set((d.zonas || {})["BOGOTÁ D.C."] || []);
+    const colZona = (f) => SOA.has(f.k) ? "var(--c2)" : BOG.has(f.k) ? "var(--c1)" : null;
+    const colMun = (f) => f.k === "SOACHA" ? "var(--c2)" : /BOGOT/.test(f.k) ? "var(--c1)" : "var(--c7)";
+    const leyZona = [["Soacha (comunas)", "var(--c2)"], ["Bogotá (localidades)", "var(--c1)"], ["Otro o sin dato", "var(--viz-muted)"]];
+    const COLGEN = { "Mujer": "var(--c5)", "Hombre": "var(--c1)", "Otro": "var(--c4)", "Prefiere no decir": "var(--c7)" };
+    const COLEDAD = { "18-25": "var(--e1)", "26-35": "var(--e2)", "36-45": "var(--e3)", "46-60": "var(--e4)", "61+": "var(--e5)" };
+    const periodo = d.desde || d.hasta ? `Registrados ${d.desde ? "desde " + d.desde : ""} ${d.hasta ? "hasta " + d.hasta : ""}` : "Todos los registrados por el equipo";
+    const coords = CAT.coordinadores || [], gests = (CAT.gestores || []).filter((g) => !grafF.coordinador || g.coordinador_id === grafF.coordinador);
+    const sel = (id, lista, v, vacio) => `<select id="${id}"><option value="">${vacio}</option>${lista.map((o) => `<option value="${esc(o.id)}" ${o.id === v ? "selected" : ""}>${esc(o.nombre)}</option>`).join("")}</select>`;
+    const pasoDias = d.dias.desde === d.dias.hasta ? "" : `${fechaCorta(d.dias.desde)} a ${fechaCorta(d.dias.hasta)}`;
+    main.innerHTML = `<div class="viz">
+      <form class="card act-f" id="fgraf" autocomplete="off">
+        <div><label class="f">Registrados desde</label><input type="date" id="gf_desde" value="${esc(grafF.desde)}"></div>
+        <div><label class="f">Hasta</label><input type="date" id="gf_hasta" value="${esc(grafF.hasta)}"></div>
+        <div><label class="f">Coordinador</label>${sel("gf_coord", coords.map((c) => ({ id: c.id, nombre: `${c.nombre} (${c.id})` })), grafF.coordinador, "Todos")}</div>
+        <div><label class="f">Gestor</label>${sel("gf_gest", gests.map((g) => ({ id: g.id, nombre: `${g.nombre} (${g.id})` })), grafF.gestor, "Todos")}</div>
+        <div><label class="f">Vive en</label><select id="gf_res">${[["", "Todos"], ["SOACHA", "Soacha"], ["BOGOTÁ D.C.", "Bogotá D.C."], ["OTRO", "Otro municipio"], ["SIN", "Sin dato"]].map(([v, t]) => `<option value="${v}" ${v === grafF.reside ? "selected" : ""}>${t}</option>`).join("")}</select></div>
+        <button class="btn pri">Aplicar</button>
+        <button type="button" class="btn" data-gr="todo">Todo</button>
+        <button type="button" class="btn" data-gr="7">Últimos 7 días</button>
+        <button type="button" class="btn" data-gr="30">Últimos 30 días</button>
+        <button type="button" class="btn" id="gf_csv" style="margin-left:auto">Descargar datos</button>
+      </form>
+      <div class="viz-tiles">
+        <div class="card hero" style="--acento:var(--c3)"><b>${fmt(tot)}</b><span>votantes registrados por el equipo</span></div>
+        <div class="card" style="--acento:var(--c1)"><b>${fmt(T.base)}</b><span>votantes en la base oficial</span></div>
+        <div class="card" style="--acento:var(--c2)"><b>${fmt(T.pendientes)}</b><span>sin puesto de votación (${pct(T.pendientes || 0, tot)})</span></div>
+        <div class="card" style="--acento:var(--c6)"><b>${pct(T.con_celular || 0, tot)}</b><span>con celular para WhatsApp</span></div>
+        <div class="card" style="--acento:var(--c7)"><b>${fmt(T.gestores_con_registros)} de ${fmt(T.gestores)}</b><span>gestores activos con registros · ${fmt(T.coordinadores)} coordinadores</span></div>
+      </div>
+      <div class="viz-grid">
+        ${columnas("dia", "Votantes registrados por día", `${pasoDias} · hora de Colombia`, d.por_dia, "n", "registrados", null, "var(--c3)")}
+        ${columnas("ing", "Ingresos del equipo por día", `${pasoDias} · todos los roles`, d.ingresos, "n", "ingresos", (f) => `${fmt(f.personas)} personas distintas`, "var(--c7)")}
+        ${barrasH("coord", "Votantes por coordinador", periodo, d.coordinadores, tot, false, (f) => colCoord(f.cid))}
+        ${barrasH("gest", "Votantes por gestor", "Los 25 con más registros · color de su coordinador", d.gestores, tot, false, (f) => colCoord(f.cid), leyCoord)}
+        ${barrasH("comuna", "Comuna o localidad donde vive", "Soacha por comunas, Bogotá por localidades", d.comunas, tot, false, colZona, leyZona)}
+        ${barrasH("barrio", "Barrio donde vive", "Los 20 barrios con más votantes", d.barrios, tot, false, "var(--c5)")}
+        ${barrasH("edad", "Rango de edad", "En orden de edad", d.edades, tot, true, (f) => COLEDAD[f.k])}
+        ${barrasH("genero", "Género", periodo, d.generos, tot, false, (f) => COLGEN[f.k])}
+        ${barrasH("interes", "Temas de interés", "Cada votante puede marcar varios; el % es sobre el total de votantes", d.intereses, tot, false, "var(--c6)")}
+        ${barrasH("municipio", "Municipio donde vota", "Según su puesto de votación", d.municipios, tot, false, colMun)}
+        ${barrasH("puesto", "Puesto de votación", "Los 20 puestos con más votantes", d.puestos, tot, false, "var(--c4)")}
+      </div></div>`;
+    const leer = () => { grafF = { desde: $("#gf_desde").value, hasta: $("#gf_hasta").value, coordinador: $("#gf_coord").value, gestor: $("#gf_gest").value, reside: $("#gf_res").value }; };
+    $("#fgraf").onsubmit = (e) => { e.preventDefault(); leer(); pintarGraficas(); };
+    $("#gf_coord").onchange = () => { leer(); grafF.gestor = ""; pintarGraficas(); };
+    document.querySelectorAll("[data-gr]").forEach((b) => b.onclick = () => { leer(); const v = b.dataset.gr, hoy = hoyCol();
+      if (v === "todo") grafF.desde = grafF.hasta = ""; else { grafF.desde = masDias(hoy, -(Number(v) - 1)); grafF.hasta = hoy; } pintarGraficas(); });
+    document.querySelectorAll("[data-vtabla]").forEach((b) => b.onclick = () => { const k = b.dataset.vtabla; grafTabla.has(k) ? grafTabla.delete(k) : grafTabla.add(k); pintarGraficas(); });
+    document.querySelectorAll(".viz [data-tip]").forEach((el) => {
+      const html = () => { const [a, v, c] = el.dataset.tip.split("|"); return `<b>${esc(v)}</b>${esc(a)}${c ? `<br><small>${esc(c)}</small>` : ""}`; };
+      el.addEventListener("pointermove", (e) => tip(e, html())); el.addEventListener("pointerleave", (e) => tip(e, null));
+      el.addEventListener("focus", (e) => tip(e, html())); el.addEventListener("blur", (e) => tip(e, null)); });
+    $("#gf_csv").onclick = () => {
+      const c = (x) => `"${String(x ?? "").replace(/"/g, '""')}"`;
+      const bloques = [["Votantes por coordinador", d.coordinadores], ["Votantes por gestor", d.gestores], ["Comuna o localidad", d.comunas], ["Barrio", d.barrios],
+        ["Rango de edad", d.edades], ["Genero", d.generos], ["Temas de interes", d.intereses], ["Municipio donde vota", d.municipios], ["Puesto de votacion", d.puestos],
+        ["Registrados por dia", d.por_dia], ["Ingresos por dia", d.ingresos]];
+      const filas = [["Resumen", periodo], ["Registrados por el equipo", tot], ["Base oficial", T.base], ["Sin puesto", T.pendientes], ["Con celular", T.con_celular], []];
+      for (const [t, l] of bloques) filas.push([t, "Cantidad", "%"], ...l.map((f) => [f.k, f.n, pct(f.n, tot)]), []);
+      descargar(`graficas_${fechaArchivo()}.csv`, "\ufeff" + filas.map((f) => f.map(c).join(";")).join("\r\n"), "text/csv;charset=utf-8");
     };
   }
 
