@@ -299,7 +299,7 @@
         <h3>Ingreso del equipo</h3>
         <p class="empty">Escriba el código y el PIN que le entregó su coordinador.</p>
         <form id="flogin" autocomplete="off">
-          <div class="field"><label>Código de usuario</label><input id="lusr" maxlength="12" placeholder="G-014 · K-003 · CANDIDATO" autocapitalize="characters"></div>
+          <div class="field"><label>Código de usuario</label><input id="lusr" maxlength="12" autocapitalize="characters"></div>
           <div class="field"><label>PIN</label><input id="pin" type="password" inputmode="numeric" maxlength="10" placeholder="••••••"></div>
           ${error ? `<div class="note err">${esc(error)}</div>` : ""}
           <button class="btn pri" style="width:100%;padding:10px">Ingresar</button>
