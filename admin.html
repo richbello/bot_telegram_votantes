@@ -658,7 +658,7 @@
   }
 
   // ───────── gráficas (candidato y administrador) ─────────
-  let grafF = { desde: "", hasta: "", coordinador: "", gestor: "", reside: "", comuna: "" }, grafTabla = new Set(), grafDatos = null;
+  let grafF = { desde: "", hasta: "", coordinador: "", gestor: "", reside: "", comuna: "", barrio: "" }, grafTabla = new Set(), grafDatos = null;
   const fmt = (n) => Number(n || 0).toLocaleString("es-CO");
   const pct = (n, t) => (t ? Math.round((n / t) * 1000) / 10 : 0).toLocaleString("es-CO") + "%";
   const GRIS = new Set(["Sin dato", "Otros", "Sin puesto", "Sin coordinador", "Otro municipio"]);
@@ -741,6 +741,10 @@
       : Object.entries(Z).map(([m, l]) => `<optgroup label="${esc(m)}">${l.map(zOpt).join("")}</optgroup>`).join("");
     const zonaTit = grafF.reside === "SOACHA" ? "Comuna" : /BOGOT/.test(grafF.reside) ? "Localidad" : "Comuna / localidad";
     const noFiltra = grafF.comuna && (d.comunas || []).some((f) => f.k !== grafF.comuna && f.n > 0);
+    const enZona = grafF.comuna ? [grafF.comuna] : grafF.reside === "SOACHA" ? (Z["SOACHA"] || [])
+      : /BOGOT/.test(grafF.reside) ? (Z["BOGOTÁ D.C."] || []) : null;
+    const barriosG = [...new Set((CAT.barrios || []).filter((x) => !enZona || enZona.includes(x.comuna)).map((x) => x.barrio))].sort();
+    const barrioSel = barriosG.map((x) => `<option value="${esc(x)}" ${x === grafF.barrio ? "selected" : ""}>${esc(x)}</option>`).join("");
     const pasoDias = d.dias.desde === d.dias.hasta ? "" : `${fechaCorta(d.dias.desde)} a ${fechaCorta(d.dias.hasta)}`;
     main.innerHTML = `<div class="viz">
       <form class="card act-f" id="fgraf" autocomplete="off">
@@ -750,6 +754,7 @@
         <div><label class="f">Gestor</label>${sel("gf_gest", gests.map((g) => ({ id: g.id, nombre: `${g.nombre} (${g.id})` })), grafF.gestor, "Todos")}</div>
         <div><label class="f">Vive en</label><select id="gf_res">${[["", "Todos"], ["SOACHA", "Soacha"], ["BOGOTÁ D.C.", "Bogotá D.C."], ["OTRO", "Otro municipio"], ["SIN", "Sin dato"]].map(([v, t]) => `<option value="${v}" ${v === grafF.reside ? "selected" : ""}>${t}</option>`).join("")}</select></div>
         <div><label class="f">${zonaTit}</label><select id="gf_com"><option value="">Todas</option>${zonaSel}</select></div>
+        <div><label class="f">Barrio</label><select id="gf_bar"><option value="">Todos</option>${barrioSel}</select></div>
         <button class="btn pri">Aplicar</button>
         <button type="button" class="btn" data-gr="todo">Todo</button>
         <button type="button" class="btn" data-gr="7">Últimos 7 días</button>
@@ -777,12 +782,13 @@
         ${barrasH("municipio", "Municipio donde vota", "Según su puesto de votación", d.municipios, tot, false, colMun)}
         ${barrasH("puesto", "Puesto de votación", "Los 20 puestos con más votantes", d.puestos, tot, false, "var(--c4)")}
       </div></div>`;
-    const leer = () => { grafF = { desde: $("#gf_desde").value, hasta: $("#gf_hasta").value, coordinador: $("#gf_coord").value, gestor: $("#gf_gest").value, reside: $("#gf_res").value, comuna: $("#gf_com").value }; };
+    const leer = () => { grafF = { desde: $("#gf_desde").value, hasta: $("#gf_hasta").value, coordinador: $("#gf_coord").value, gestor: $("#gf_gest").value, reside: $("#gf_res").value, comuna: $("#gf_com").value, barrio: $("#gf_bar").value }; };
     $("#fgraf").onsubmit = (e) => { e.preventDefault(); leer(); pintarGraficas(); };
     $("#gf_coord").onchange = () => { leer(); grafF.gestor = ""; pintarGraficas(); };
     $("#gf_gest").onchange = () => { leer(); pintarGraficas(); };
-    $("#gf_res").onchange = () => { leer(); grafF.comuna = ""; pintarGraficas(); };
-    $("#gf_com").onchange = () => { leer(); pintarGraficas(); };
+    $("#gf_res").onchange = () => { leer(); grafF.comuna = ""; grafF.barrio = ""; pintarGraficas(); };
+    $("#gf_com").onchange = () => { leer(); grafF.barrio = ""; pintarGraficas(); };
+    $("#gf_bar").onchange = () => { leer(); pintarGraficas(); };
     document.querySelectorAll("[data-gr]").forEach((b) => b.onclick = () => { leer(); const v = b.dataset.gr, hoy = hoyCol();
       if (v === "todo") grafF.desde = grafF.hasta = ""; else { grafF.desde = masDias(hoy, -(Number(v) - 1)); grafF.hasta = hoy; } pintarGraficas(); });
     document.querySelectorAll("[data-vtabla]").forEach((b) => b.onclick = () => { const k = b.dataset.vtabla; grafTabla.has(k) ? grafTabla.delete(k) : grafTabla.add(k); pintarGraficas(); });
