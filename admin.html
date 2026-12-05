@@ -223,6 +223,13 @@
       Object.entries(CAT.zonas).map(([m, l]) => `<optgroup label="${esc(m)}">${l.map(op).join("")}</optgroup>`).join("") +
       op("Otro municipio");
   };
+  // Gestores visibles: el coordinador solo ve los de su equipo
+  const misGestores = () => {
+    const g = CAT.gestores || [];
+    if (yo().rol !== "coordinador") return g;
+    const propios = g.filter((x) => x.coordinador_id === yo().id);
+    return propios.length || g.some((x) => x.coordinador_id) ? propios : g;
+  };
   const qs = (o) => new URLSearchParams(Object.entries(o).filter(([, v]) => v !== "" && v != null)).toString();
 
   // ───────── base ─────────
@@ -240,7 +247,7 @@
         </div>
         <div class="field"><label class="f">Tema de interés</label><select id="f_interes">${opciones(CAT.intereses, f.interes)}</select></div>
         ${yo().rol === "candidato" ? `<div class="field"><label class="f">Coordinador</label><select id="f_coordinador">${opciones(CAT.coordinadores, f.coordinador)}</select></div>` : ""}
-        <div class="field"><label class="f">Gestor</label><select id="f_gestor">${opciones(CAT.gestores.filter((g) => !f.coordinador || g.coordinador_id === f.coordinador), f.gestor)}</select></div>
+        <div class="field"><label class="f">Gestor</label><select id="f_gestor">${opciones(misGestores().filter((g) => !f.coordinador || g.coordinador_id === f.coordinador), f.gestor)}</select></div>
         <div class="field"><label class="f">Puesto de votación contiene</label><input id="f_puesto" value="${esc(f.puesto || "")}"></div>
         <label class="chk"><input type="checkbox" id="f_telefono" ${f.telefono ? "checked" : ""}> Solo con celular</label>
         <label class="chk"><input type="checkbox" id="f_pendiente" ${f.pendiente ? "checked" : ""}> Solo sin puesto</label>
@@ -256,7 +263,7 @@
           ${eventos.length ? `<select id="a_ev">${eventos.map((e) => `<option value="${e.id}">${esc(e.nombre)} (${esc(e.fecha)})</option>`).join("")}</select>
             <button class="btn" id="a_inv_sel">Invitar seleccionados</button>
             <button class="btn" id="a_inv_todos">Invitar a todos los filtrados</button>` : `<span class="muted">Cree un evento en la pestaña Eventos para invitar.</span>`}
-          ${CAT.gestores.length ? `<select id="a_gest">${CAT.gestores.map((g) => `<option value="${esc(g.id)}">${esc(g.nombre)} (${esc(g.id)})</option>`).join("")}</select>
+          ${misGestores().length ? `<select id="a_gest"><option value="">Elegir gestor destino…</option>${misGestores().map((g) => `<option value="${esc(g.id)}">${esc(g.nombre)} (${esc(g.id)})</option>`).join("")}</select>
             <button class="btn" id="a_reasig">Pasar seleccionados a este gestor</button>` : ""}
         </div>
         <div id="msg"></div>
@@ -267,6 +274,7 @@
       </section></div>`;
     $("#f_comuna").onchange = () => { leerFiltros(); filtros.barrio = ""; pagina = 0; pintarBase(); };
     if ($("#f_coordinador")) $("#f_coordinador").onchange = () => { leerFiltros(); filtros.gestor = ""; pagina = 0; pintarBase(); };
+    $("#f_gestor").onchange = () => { leerFiltros(); pagina = 0; seleccion.clear(); editando = null; cargarTabla(); };
     $("#ff").onsubmit = (e) => { e.preventDefault(); leerFiltros(); pagina = 0; seleccion.clear(); cargarTabla(); };
     $("#f_limpiar").onclick = () => { filtros = {}; pagina = 0; seleccion.clear(); pintarBase(); };
     $("#exp_csv").onclick = exportarCSV; $("#exp_vcf").onclick = () => exportarVCF();
@@ -289,6 +297,12 @@
   async function cargarTabla() {
     const d = await api("/api/base?" + qs({ ...filtros, offset: pagina * 50 }));
     if (!d.ok) return aviso(d.error, true);
+    if (filtros.gestor) {
+      const gsel = (CAT.gestores || []).find((g) => g.id === filtros.gestor);
+      const otros = gsel ? d.filas.filter((v) => (v.gestor || "") !== gsel.nombre).length : 0;
+      if (otros) { d.filas = d.filas.filter((v) => (v.gestor || "") === gsel.nombre); d.total = d.filas.length;
+        console.warn("El servidor no aplicó el filtro de gestor; se filtró en pantalla."); }
+    }
     ultimo = d;
     $("#total").innerHTML = `${d.total} <small>votante${d.total === 1 ? "" : "s"}</small>`;
     $("#tabla").innerHTML = d.filas.length ? `<table><thead><tr>
@@ -364,6 +378,7 @@
 
   async function reasignar() {
     if (!seleccion.size) return aviso("Seleccione votantes en la tabla.", true);
+    if (!$("#a_gest").value) return aviso("Elija el gestor destino.", true);
     const r = await api("/api/base/reasignar", { method: "POST", body: { refs: [...seleccion].slice(0, 90), gestor_id: $("#a_gest").value } });
     seleccion.clear(); await cargarTabla(); aviso(r.ok ? r.mensaje : r.error, !r.ok);
   }
