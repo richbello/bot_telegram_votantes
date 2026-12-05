@@ -228,7 +228,7 @@
     const g = CAT.gestores || [];
     if (yo().rol !== "coordinador") return g;
     const propios = g.filter((x) => x.coordinador_id === yo().id);
-    return propios.length || g.some((x) => x.coordinador_id) ? propios : g;
+    return propios.length ? propios : g;
   };
   const qs = (o) => new URLSearchParams(Object.entries(o).filter(([, v]) => v !== "" && v != null)).toString();
 
@@ -255,6 +255,8 @@
       </form>
       <section>
         <div class="barra"><span class="total" id="total">…</span>
+          <label class="f" for="top_gestor" style="margin:0"><b>Filtrar por gestor:</b></label>
+          <select id="top_gestor" style="min-width:260px">${opciones(misGestores().filter((g) => !f.coordinador || g.coordinador_id === f.coordinador), f.gestor, "Todos los gestores")}</select>
           <button class="btn" id="exp_csv">Exportar a Excel</button>
           <button class="btn" id="exp_vcf">Descargar contactos</button>
         </div>
@@ -274,7 +276,10 @@
       </section></div>`;
     $("#f_comuna").onchange = () => { leerFiltros(); filtros.barrio = ""; pagina = 0; pintarBase(); };
     if ($("#f_coordinador")) $("#f_coordinador").onchange = () => { leerFiltros(); filtros.gestor = ""; pagina = 0; pintarBase(); };
-    $("#f_gestor").onchange = () => { leerFiltros(); pagina = 0; seleccion.clear(); editando = null; cargarTabla(); };
+    const porGestor = (val) => { leerFiltros(); filtros.gestor = val; $("#f_gestor").value = val; $("#top_gestor").value = val;
+      pagina = 0; seleccion.clear(); editando = null; cargarTabla(); };
+    $("#f_gestor").onchange = () => porGestor($("#f_gestor").value);
+    $("#top_gestor").onchange = () => porGestor($("#top_gestor").value);
     $("#ff").onsubmit = (e) => { e.preventDefault(); leerFiltros(); pagina = 0; seleccion.clear(); cargarTabla(); };
     $("#f_limpiar").onclick = () => { filtros = {}; pagina = 0; seleccion.clear(); pintarBase(); };
     $("#exp_csv").onclick = exportarCSV; $("#exp_vcf").onclick = () => exportarVCF();
