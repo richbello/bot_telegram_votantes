@@ -263,8 +263,8 @@
           ${eventos.length ? `<select id="a_ev">${eventos.map((e) => `<option value="${e.id}">${esc(e.nombre)} (${esc(e.fecha)})</option>`).join("")}</select>
             <button class="btn" id="a_inv_sel">Invitar seleccionados</button>
             <button class="btn" id="a_inv_todos">Invitar a todos los filtrados</button>` : `<span class="muted">Cree un evento en la pestaña Eventos para invitar.</span>`}
-          ${misGestores().length ? `<select id="a_gest"><option value="">Elegir gestor destino…</option>${misGestores().map((g) => `<option value="${esc(g.id)}">${esc(g.nombre)} (${esc(g.id)})</option>`).join("")}</select>
-            <button class="btn" id="a_reasig">Pasar seleccionados a este gestor</button>` : ""}
+          ${misGestores().length ? `<span id="reasig_box" class="hidden"><b>Mover seleccionados a:</b> <select id="a_gest"><option value="">Elegir gestor destino…</option>${misGestores().map((g) => `<option value="${esc(g.id)}">${esc(g.nombre)} (${esc(g.id)})</option>`).join("")}</select>
+            <button class="btn" id="a_reasig">Mover</button></span>` : ""}
         </div>
         <div id="msg"></div>
         <div class="layout" style="grid-template-columns:1fr ${editando ? "360px" : "0"};gap:${editando ? "16px" : "0"}">
@@ -331,7 +331,8 @@
     document.querySelectorAll("[data-edit]").forEach((b) => b.onclick = () => { editando = d.filas.find((v) => v.ref === b.dataset.edit); pintarBase(); });
     contarSel();
   }
-  const contarSel = () => { $("#n_sel").textContent = `${seleccion.size} seleccionado${seleccion.size === 1 ? "" : "s"}`; };
+  const contarSel = () => { $("#n_sel").textContent = `${seleccion.size} seleccionado${seleccion.size === 1 ? "" : "s"}`;
+    if ($("#reasig_box")) $("#reasig_box").classList.toggle("hidden", !seleccion.size); };
 
   function pintarEditor() {
     const v = editando;
